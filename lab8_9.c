@@ -84,7 +84,12 @@ unsigned char CPU_Decode(unsigned int machineCode){
 
 // Lab 9: Finish the function CPU_Execution to run all the instructions.
 void CPU_Execution(unsigned char opcode, unsigned int machineCode, char *mem){
+    unsigned char rs = 0;
     unsigned char rt = 0;
+    unsigned char rd = 0;
+    int immediate = 0;
+    unsigned int address = 0;
+
     switch (opcode)  // execute different functions when opcode is set differently.
     {
 		// This is an example how lab will be executed. Please follow this example and finish exections of the code.
@@ -95,21 +100,113 @@ void CPU_Execution(unsigned char opcode, unsigned int machineCode, char *mem){
             // first find the rt index in the register array.
             rt = (machineCode & 0x001F0000) >> 16;
             // assign the address stored in immediate field to regFile[rt];
-            regFile[rt] = machineCode & 0x0000FFFF;  // get the last 16 bit as address.
-            // update PCregister ???? Pay special attention to branch instructions.
-            PCRegister += 4;
+            regFile[rt] = DATASECTION + (machineCode & 0x0000FFFF);  // get the last 16 bit as address.
+
             if (DEBUG_CODE){   // print the hints to the user in DEBUG_MODE
                 printf("Code Executed: %08X\n", machineCode);
                 printf("****** PC Register is %08X ******\n", PCRegister);
             }
             break;
-        case 0b100000://"lb" instruction.
-		    //....
+
+        case 0b100000: //"lb" instruction or R-type add function
+            if (((machineCode & 0xFC000000) >> 26) == 0x00) {   // R-type add
+                rs = (machineCode & 0x03E00000) >> 21;
+                rt = (machineCode & 0x001F0000) >> 16;
+                rd = (machineCode & 0x0000F800) >> 11;
+
+                regFile[rd] = regFile[rs] + regFile[rt];
+
+                if (DEBUG_CODE){
+                    printf("Code Executed: %08X\n", machineCode);
+                    printf("%s = %08X\n", regNameTab[rd], regFile[rd]);
+                }
+            }
+            else {   // lb
+                rs = (machineCode & 0x03E00000) >> 21;
+                rt = (machineCode & 0x001F0000) >> 16;
+                immediate = machineCode & 0x0000FFFF;
+                if (immediate & 0x8000)
+                    immediate |= 0xFFFF0000;
+
+                regFile[rt] = read_byte(mem, regFile[rs] + immediate);
+
+                if (DEBUG_CODE){
+                    printf("Code Executed: %08X\n", machineCode);
+                    printf("%s = %08X\n", regNameTab[rt], regFile[rt]);
+                }
+            }
 			break;
 
-        // continue to all the other cases used in the program.
-        // case ......:
+        case 0b110001: //"bge" instruction
+            rs = (machineCode & 0x03E00000) >> 21;
+            rt = (machineCode & 0x001F0000) >> 16;
+            immediate = machineCode & 0x0000FFFF;
+            if (immediate & 0x8000)
+                immediate |= 0xFFFF0000;
 
+            if (regFile[rs] >= regFile[rt]){
+                PCRegister = immediate << 2;
+            }
+
+            if (DEBUG_CODE){
+                printf("Code Executed: %08X\n", machineCode);
+                printf("****** PC Register is %08X ******\n", PCRegister);
+            }
+            break;
+
+        case 0b100011: //"lw" instruction
+            rs = (machineCode & 0x03E00000) >> 21;
+            rt = (machineCode & 0x001F0000) >> 16;
+            immediate = machineCode & 0x0000FFFF;
+            if (immediate & 0x8000)
+                immediate |= 0xFFFF0000;
+
+            regFile[rt] = read_dword(mem, regFile[rs] + immediate);
+
+            if (DEBUG_CODE){
+                printf("Code Executed: %08X\n", machineCode);
+                printf("%s = %08X\n", regNameTab[rt], regFile[rt]);
+            }
+            break;
+
+        case 0b101011: //"sw" instruction
+            rs = (machineCode & 0x03E00000) >> 21;
+            rt = (machineCode & 0x001F0000) >> 16;
+            immediate = machineCode & 0x0000FFFF;
+            if (immediate & 0x8000)
+                immediate |= 0xFFFF0000;
+
+            write_dword(mem, regFile[rs] + immediate, regFile[rt]);
+
+            if (DEBUG_CODE){
+                printf("Code Executed: %08X\n", machineCode);
+            }
+            break;
+
+        case 0b001000: //"addi" instruction
+            rs = (machineCode & 0x03E00000) >> 21;
+            rt = (machineCode & 0x001F0000) >> 16;
+            immediate = machineCode & 0x0000FFFF;
+            if (immediate & 0x8000)
+                immediate |= 0xFFFF0000;
+
+            regFile[rt] = regFile[rs] + immediate;
+
+            if (DEBUG_CODE){
+                printf("Code Executed: %08X\n", machineCode);
+                printf("%s = %08X\n", regNameTab[rt], regFile[rt]);
+            }
+            break;
+
+        case 0b000010: //"j" instruction
+            address = machineCode & 0x03FFFFFF;
+            PCRegister = address << 2;
+
+            if (DEBUG_CODE){
+                printf("Code Executed: %08X\n", machineCode);
+                printf("****** PC Register is %08X ******\n", PCRegister);
+            }
+            break;
 
         // Should never go to default part when complete. Otherwise, that is a mistake.
         default:
